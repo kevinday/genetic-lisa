@@ -8,6 +8,8 @@ reproduce the Mona Lisa with randomly mutated overlapping translucent shapes.
 
 For a physical plot, [Contour Engraving](rust/tools/engraving/README.md)
 turns a photo or a saved composition into one- or two-pen SVG paths.
+The [sparse marker experiment](rust/tools/sparse-plot/README.md) evolves
+the pen motions themselves under a hard mark budget.
 
 ## Gallery
 
