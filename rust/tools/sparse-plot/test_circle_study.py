@@ -5,9 +5,8 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import numpy as np
+from circle_study import CircleStudy, Ring, plot_proof
 from PIL import Image, ImageDraw
-
-from circle_study import CircleStudy, Ring
 
 
 class PaperTests(unittest.TestCase):
@@ -73,3 +72,22 @@ class PaperTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             CircleStudy(self.src, 65, 40)
         self.assertTrue(np.isfinite(study.loss(study.canvas)))
+
+    def test_exported_proof_deposits_ink_at_small_loop_centers(self):
+        s = CircleStudy(self.src, 80, 8, "light", 0.5)
+        s.rings = [Ring(20, 20, 2, 0, 0), Ring(40, 20, 2, 0, 0), Ring(40, 20, 2, 0, 0)]
+        with tempfile.TemporaryDirectory() as folder:
+            svg = Path(folder) / "print.svg"
+            s.write(svg)
+            p = plot_proof(svg, side=600)
+        samples = [
+            np.asarray(
+                p.getpixel(
+                    (round(x * p.width / s.width), round(20 * p.height / s.height))
+                )
+            )
+            for x in (5, 20, 40)
+        ]
+        np.testing.assert_allclose(
+            samples, [(238, 230, 216), (139, 134, 128), (90, 86, 83)], atol=1
+        )

@@ -8,7 +8,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageColor, ImageOps
 from scipy.ndimage import gaussian_filter
 
 
@@ -33,6 +33,41 @@ def grey(color):
         )
         / 255
     )
+
+
+def nib_mask(x, y, pixel, cx, cy, r, tip, opacity):
+    ext = r + tip / 2 + pixel
+    xs = slice(*np.searchsorted(x, [cx - ext, cx + ext]))
+    ys = slice(*np.searchsorted(y, [cy - ext, cy + ext]))
+    dist = np.hypot(x[xs] - cx, y[ys, None] - cy)
+    coverage = np.clip(0.5 + (tip / 2 - np.abs(dist - r)) / pixel, 0, 1)
+    return (ys, xs), (coverage * opacity).astype(np.float32)
+
+
+def plot_proof(svg, side=840):
+    """Render our exported centerlines as nib footprints, in deposition order."""
+    doc = ET.parse(svg).getroot()
+    _, _, width, height = map(float, doc.get("viewBox").split())
+    w, h = [max(1, round(side * v / max(width, height))) for v in (width, height)]
+    x = (np.arange(w) + 0.5) * width / w
+    y = (np.arange(h) + 0.5) * height / h
+    paper = ImageColor.getrgb(doc.get("style").removeprefix("background-color:"))
+    rgb = np.empty((h, w, 3), dtype=np.float32)
+    rgb[:] = paper
+    for e in doc:
+        area, alpha = nib_mask(
+            x,
+            y,
+            (width / w + height / h) / 2,
+            *(
+                float(e.get(k))
+                for k in ("cx", "cy", "r", "stroke-width", "stroke-opacity")
+            ),
+        )
+        rgb[area] += alpha[:, :, None] * (
+            ImageColor.getrgb(e.get("stroke")) - rgb[area]
+        )
+    return Image.fromarray(np.rint(rgb).astype(np.uint8))
 
 
 class CircleStudy:
@@ -126,15 +161,16 @@ class CircleStudy:
         )
 
     def footprint(self, g):
-        tip = self.tips[g.nib]
-        ext = g.radius + tip / 2 + self.pixel
-        xs = slice(*np.searchsorted(self.x, [g.x - ext, g.x + ext]))
-        ys = slice(*np.searchsorted(self.y, [g.y - ext, g.y + ext]))
-        radius = np.hypot(self.x[xs] - g.x, self.y[ys, None] - g.y)
-        coverage = np.clip(
-            0.5 + (tip / 2 - np.abs(radius - g.radius)) / self.pixel, 0, 1
+        return nib_mask(
+            self.x,
+            self.y,
+            self.pixel,
+            g.x,
+            g.y,
+            g.radius,
+            self.tips[g.nib],
+            self.opacity,
         )
-        return (ys, xs), (coverage * self.opacity).astype(np.float32)
 
     def deposit(self, img, ink, mask):
         area, alpha = mask
@@ -249,6 +285,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("svg", type=Path)
+    parser.add_argument(
+        "--proof", type=Path, help="also write the modeled ink footprint as a PNG"
+    )
     parser.add_argument("--marks", type=int, default=20)
     parser.add_argument("--trials", type=int, default=120)
     parser.add_argument("--width-mm", type=float, default=100)
@@ -262,6 +301,11 @@ def main():
     args = parser.parse_args()
     if args.source.resolve() == args.svg.resolve():
         parser.error("choose a separate output path")
+    if args.proof and args.proof.resolve() in (
+        args.source.resolve(),
+        args.svg.resolve(),
+    ):
+        parser.error("choose a separate PNG proof path")
     with Image.open(args.source) as image:
         src = ImageOps.exif_transpose(image).convert("RGBA")
         src = Image.alpha_composite(Image.new("RGBA", src.size, "white"), src)
@@ -276,10 +320,13 @@ def main():
             args.open_rings,
         )
         study.evolve(args.marks, args.trials)
+        receipt = study.write(args.svg)
+        if args.proof:
+            plot_proof(args.svg).save(args.proof, format="PNG")
         print(
             json.dumps(
                 {
-                    **study.write(args.svg),
+                    **receipt,
                     "seed": args.seed,
                     "cap": args.marks,
                     "trials": args.trials,

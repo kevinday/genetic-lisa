@@ -10,10 +10,12 @@ Install NumPy, SciPy and Pillow in a Python 3.11+ environment, or use the engrav
 
 ```sh
 python rust/tools/sparse-plot/circle_study.py couch-db/_attachments/image/lisa.jpg study.svg \
-  --marks 20 --width-mm 72 --tip-mm 12 --paper tone --deposit 0.62 --seed 7
+  --marks 20 --width-mm 72 --tip-mm 12 --paper tone --deposit 0.62 --seed 7 --proof study.png
 ```
 
 The SVG has physical dimensions and lists strokes in deposition order. The terminal receipt gives the accepted count, pen-down millimeters and improvement over blank stock. The two nib sizes are the requested diameter and 32% of it. Dark paper uses one light ink, light paper uses one dark ink, and toned paper uses both. The nib is circular and constant-width per stroke. Select the corresponding physical pen for each stroke and send centerlines at 100% size; a driver that outlines wide strokes will produce a different piece.
+
+Use the PNG for the simulated print preview. It sweeps the nib over the exported centerlines in order. Some SVG viewers show a hole when the path radius is smaller than half the stroke width.
 
 Deposit is a material assumption shared by **every** stroke. A plotter cannot set opacity. Try one pass and two overlapping passes on the intended stock before selecting this value. The simulation treats each loop as one swept footprint. A real broad nib can double-wet its own center, leave a start spot, pool or drag. An opaque pen can be modeled with `--deposit 1`. The background style supplies a screen swatch; it adds no drawable paper geometry.
 
