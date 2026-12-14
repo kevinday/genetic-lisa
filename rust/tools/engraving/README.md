@@ -2,6 +2,42 @@
 
 Make a plot from a photograph, or give it a Lisa composite of the same crop to keep the evolved masses. The tool writes a physical-scale SVG, can proof that exact file on the selected paper, and prints per-pen stroke count and pen-down distance.
 
+## Broken circles: a smaller first print
+
+For an open drawing with a hard path and pen-down budget, use the separate
+arc study with the dependencies below. Feed it an evolved composite directly
+to avoid mixing detail from the original photo back into the drawing.
+
+```sh
+python arc_study.py best.png arcs.svg --preview arcs.png \
+  --width-mm 180 --pen-mm 0.8 --marks 64 --meters 7 --paper black
+```
+
+The page follows the input aspect ratio. Use one opaque light pen on dark
+stock at actual size, with centerline plotting and no fills. For a dark
+pen on light stock use `--paper white`; it recomputes the drawing. The
+screen background is not a drawable rectangle. Use the PNG for a proof
+if the SVG viewer ignores that background. The default larger study uses
+610 mm width, 96 paths and a 24 m cap. Rerun at the intended dimensions
+rather than enlarging the card: the physical pen stays the same width.
+
+The search spends about 22% of the path budget on fragments of smooth
+contours that follow locally strong boundaries at several scales. The rest
+are interrupted circles with a common center (`--center 0.27 0.56`, measured
+from the top left of the image inside the margin). The search tries several
+endpoints per ring, discounts highlights where ink is already allocated,
+and revisits selections in seeded order to try one-for-one replacements.
+It forbids retracing the same arc. Contours may still cross arcs. The
+optimizer is a discrete local search, not a population GA. It can leave
+marks unused. The receipt counts actual SVG paths and pen-down travel,
+excluding lifts and repositioning.
+
+In the studies, extended free arcs cut across faces and repeated waves
+used few lifts but too much ink. Breaking the circles let paper describe
+a dark lens with very few strokes. Some subjects still lost facial detail
+or acquired a distracting bullseye. Move the center before adding strokes.
+The previews test geometry, not pen delivery or physical print quality.
+
 ## First print
 
 From this directory, with Python 3.11+ and librsvg installed:
