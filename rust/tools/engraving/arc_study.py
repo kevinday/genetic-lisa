@@ -232,7 +232,7 @@ def route(paths):
     return result
 
 
-def draw(src, width=610, pen=0.8, marks=96, meters=24, center=(0.27, 0.56), seed=7):
+def validate(src, width, pen, marks, meters, center):
     shape = np.array([width, width * src.height / src.width])
     if not (
         np.isfinite(shape).all()
@@ -251,6 +251,11 @@ def draw(src, width=610, pen=0.8, marks=96, meters=24, center=(0.27, 0.56), seed
         raise ValueError(
             "use 1..500 strokes, positive meters and normalized center coordinates"
         )
+    return shape
+
+
+def draw(src, width=610, pen=0.8, marks=96, meters=24, center=(0.27, 0.56), seed=7):
+    shape = validate(src, width, pen, marks, meters, center)
     margin = 0.045 * min(shape)
     extent = shape - 2 * margin
     spacing = max(width / 112, 3.5 * pen)
@@ -288,7 +293,13 @@ def main():
     cli.add_argument("--pen-mm", type=float, default=0.8)
     cli.add_argument("--marks", type=int, default=96)
     cli.add_argument("--meters", type=float, default=24)
-    cli.add_argument("--center", type=float, nargs=2, default=(0.27, 0.56))
+    geometry = cli.add_mutually_exclusive_group()
+    geometry.add_argument("--center", type=float, nargs=2, default=(0.27, 0.56))
+    geometry.add_argument(
+        "--families",
+        action="store_true",
+        help="evolve independent arc groups instead of one fixed center",
+    )
     cli.add_argument("--seed", type=int, default=7)
     cli.add_argument("--paper", choices=PALETTES, default="black")
     args = cli.parse_args()
@@ -299,15 +310,32 @@ def main():
         src = lightness(args.source)
         if args.paper == "white":
             src = src.point(lambda x: 255 - x)
-        height, paths, changes = draw(
-            src,
-            args.width_mm,
-            args.pen_mm,
-            args.marks,
-            args.meters,
-            args.center,
-            args.seed,
-        )
+        params = (src, args.width_mm, args.pen_mm, args.marks, args.meters)
+        if args.families:
+            from dataclasses import asdict
+
+            from arc_families import Study
+
+            shape = validate(*params, args.center)
+            height = shape[1]
+            search = Study(*params, args.seed)
+            lines = outlines(
+                src,
+                shape - 2 * search.margin,
+                search.margin,
+                round(args.marks * 0.22),
+                np.random.default_rng(args.seed),
+            )
+            paths = route(search.run(lines))
+            details = {
+                "families": [asdict(f) for f in search.rings],
+                "loss": search.history,
+                "contours": len(paths) - sum(f.count for f in search.rings),
+                "seed": args.seed,
+            }
+        else:
+            height, paths, changes = draw(*params, args.center, args.seed)
+            details = {"swaps": changes}
         stock, _, ink = PALETTES[args.paper]
         with ExitStack() as stack:
             svg = stack.enter_context(staged_output(args.svg))
@@ -344,7 +372,7 @@ def main():
                 width_mm=args.width_mm,
                 height_mm=round(height, 3),
                 pen_mm=args.pen_mm,
-                swaps=changes,
+                **details,
                 **report[0],
             )
         )

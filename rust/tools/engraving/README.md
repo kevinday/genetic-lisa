@@ -57,6 +57,46 @@ For an evolved piece:
 
 Use `--pens 1` for a single ink. SVG generation uses the Python requirements alone. The optional PNG proof uses `rsvg-convert` from librsvg.
 
+## Independent arc families
+
+Add `--families` to the arc study to evolve groups of strokes directly:
+
+```sh
+python arc_study.py best.png families.svg --preview families.png \
+  --families --width-mm 180 --pen-mm 0.8 --marks 64 --meters 7 --seed 19
+```
+
+For a sparser alternative try 32 marks with the same seed. A photo can
+replace the saved composite. The search sees only the supplied raster.
+Omit `--families` for the original fixed center. An explicit `--center`
+is incompatible with evolving multiple centers.
+
+About 22% of the stroke budget is reserved for fixed contours. The rest
+are groups of concentric arcs, each with its own anchor, direction,
+radius, sweep, spacing, shear and taper. Within each proposed arc the
+longest continuous light interval survives. This lets adjacent lines end
+at different places without multiplying pen lifts. Every stroke counts.
+
+The seeded local search tries both new families and small mutations,
+retrying with fewer strokes if a large group cannot fit. It revisits
+accepted groups over four passes. The objective compares approximate
+ink area on a coarse grid to locally enhanced tone and edges, with a
+mild portrait framing preference. It counts ink from contours and other
+groups, including crossings. Accumulated length times nib width estimates
+ink density, not exact opaque coverage or measured dry-ink luminance.
+
+The SVG is the authoritative geometry. The JSON printed to stdout includes
+the seed, final family parameters (millimeters and radians, before clipping),
+contour count, pen-down meters, and loss before and after each refinement
+pass. The preview is rendered directly from the SVG. Each group uses at
+least two pen widths of radial spacing internally; separate groups and
+contours can intersect. Check a physical proof before committing a large sheet.
+
+In a four-source, three-seed comparison at 64 strokes, independent families
+improved blurred thumbnail correlation in eight of twelve pairs, but lost
+all three on the Mona Lisa. The fixed-center option remains the default.
+This is a tonal diagnostic, not a preference or identification test.
+
 ## Styles
 
 **Orbit** draws waves from four broad highlights. Distance accumulates faster in regions that need more ink, so successive wavefronts sit closer together there. Deep shadows interrupt the curves. Each surviving segment stays on one pen for its full length. A few long tonal boundaries carry details such as an eyeglass rim. This produces open, graphic drawings and can expose seams where two waves meet.
